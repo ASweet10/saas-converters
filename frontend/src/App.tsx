@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useDropzone } from 'react-dropzone';
+import { type Accept, useDropzone } from 'react-dropzone';
 
 interface StagedFile {
   id: string;
@@ -28,10 +28,12 @@ export default function App() {
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
   // Set file configuration accept limits depending on the active tool selection
-  const getAcceptCriteria = () => {
-    if (activeTool === 'pdf-to-png') return { 'application/pdf': ['.pdf'] };
+  const getAcceptCriteria = (): Accept => {
+    if (activeTool === 'pdf-to-png') {
+      return { 'application/pdf': ['.pdf'] };
+    }
     return { 'image/*': [] };
-  };
+  }
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: getAcceptCriteria(),

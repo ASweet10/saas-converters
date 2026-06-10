@@ -1,0 +1,71 @@
+service: saas-converters
+
+# deleted on aws, change names and rewrite file then redeploy, also set up aws alerts for bad actors etc
+# aws budgets console: track cost, set budget to 0.01, alerts to email you when 100% of threshold
+# cloudwatch console: billing alarm if charges exceed $5
+# dont leave aws keys/secret keys in github repos, client-side code, text files, etc
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-2 # The AWS physical data center location
+  environment:
+    # We dynamically pass our cloud bucket name into our code variables
+    ASSET_BUCKET_NAME: !Ref AssetStorageBucket
+
+  # Set a regional throttle cap on API Gateway
+  apiGateway:
+    apiKeys:
+      - freeTierKey # Optional: You can force the use of an x-api-key header
+    usagePlan:
+      quota:
+        limit: 1000
+        period: DAY
+      throttling:
+        burstLimit: 10   # Maximum concurrent requests allowed in a split second
+        rateLimit: 5     # Maximum sustained requests per second
+
+functions:
+  # Route 1: Generates the 5-minute upload ticket for React
+  getPresignedUrl:
+    handler: handler.getPresignedUrl
+    reservedConcurrency: 3 # Never allow more than 3 of these to run at once
+    events:
+      - http:
+          path: api/request-upload
+          method: post
+          cors: true
+
+  # Route 2: Executes the polymorphic processing logic
+  convertProcessor:
+    handler: handler.convertProcessor
+    timeout: 30 # Gives Lambda 30 seconds to process heavy files
+    events:
+      - http:
+          path: api/convert
+          method: post
+          cors: true
+
+resources:
+  Resources:
+    # Tell AWS to create a secure storage bucket for our files
+    AssetStorageBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: saas-converter-assets-${aws:accountId} # Creates a globally unique bucket name
+        # Automatically delete files after 1 day to stop S3 storage costs
+        LifecycleConfiguration:
+          Rules:
+            - Id: DeleteOldAssetsAfter24Hours
+              Status: Enabled
+              ExpirationInDays: 1
+        CorsConfiguration:
+          CorsRules:
+            - AllowedOrigins:
+                - "*" # Allows your local React app to upload directly to it
+              AllowedMethods:
+                - GET
+                - PUT
+                - POST
+              AllowedHeaders:
+                - "*"
